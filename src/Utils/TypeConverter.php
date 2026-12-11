@@ -20,7 +20,7 @@ class TypeConverter
         return match (ltrim($phpType, '?')) {
             'int'               => 'integer',
             'float'             => 'number',
-            'bool'              => 'boolean',
+            'bool', 'false', 'true' => 'boolean',
             'string'            => 'string',
             'array', 'iterable' => 'array',
             default             => null,

@@ -19,11 +19,14 @@ use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Collision\A;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Collision\B;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Collision\HoldsDups;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Dto\InternalFieldsDto;
+use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Dto\SimpleDto;
+use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Dto\UnionDto;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\View\CreatedView;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\View\HoldsCreatedView;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\View\NestedView;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\View\OkView;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\View\SimpleView;
+use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\View\UnionView;
 
 class DescriberAuditTest extends AbstractIntegrationTestCase
 {
@@ -101,6 +104,66 @@ class DescriberAuditTest extends AbstractIntegrationTestCase
     {
         $this->expectException(ShortNameCollisionException::class);
         $this->describer->describe(HoldsDups::class);
+    }
+
+    public function testLeadingSlashAndCanonicalSpellingShareOneSchema(): void
+    {
+        $counter = $this->countParses(SimpleDto::class);
+
+        $first = $this->describer->describe(SimpleDto::class);
+        $second = $this->describer->describe('\\'.SimpleDto::class);
+        $third = $this->describer->describe(strtolower(SimpleDto::class));
+
+        self::assertSame($first, $second);
+        self::assertSame($first, $third);
+        self::assertSame(1, $counter->count);
+    }
+
+    public function testClassAliasIsTheSameSchema(): void
+    {
+        $alias = 'ChamberOrchestra\\OpenApiDocBundle\\Tests\\Fixtures\\Dto\\AliasedSimpleDto';
+        class_alias(SimpleDto::class, $alias);
+
+        $first = $this->describer->describe(SimpleDto::class);
+        $second = $this->describer->describe($alias);
+
+        self::assertSame($first, $second);
+    }
+
+    public function testDistinctClassesWithLeadingSlashStillCollide(): void
+    {
+        $this->describer->describe('\\'.A\Dup::class);
+
+        $this->expectException(ShortNameCollisionException::class);
+        $this->describer->describe('\\'.B\Dup::class);
+    }
+
+    public function testUnionPropertiesUseOneOfAndStayRequired(): void
+    {
+        $schema = $this->serializer->serializeComponents([$this->describer->describe(UnionDto::class)])['schemas']['UnionDto'];
+        $props = $schema['properties'];
+
+        self::assertEqualsCanonicalizing([['type' => 'integer'], ['type' => 'string']], $props['scalar']['oneOf']);
+        self::assertArrayNotHasKey('type', $props['scalar']);
+        self::assertEqualsCanonicalizing([['type' => 'integer'], ['type' => 'string']], $props['nullableScalar']['oneOf']);
+        self::assertTrue($props['nullableScalar']['nullable']);
+        self::assertSame(['type' => 'number'], $props['number']);
+        self::assertEqualsCanonicalizing(
+            [['$ref' => '#/components/schemas/SimpleDto'], ['$ref' => '#/components/schemas/NestedDto']],
+            $props['objects']['oneOf'],
+        );
+        self::assertCount(2, $props['enumOrString']['oneOf']);
+        self::assertArrayNotHasKey('nullable', $props['plainNullable']);
+        self::assertSame(['scalar', 'number', 'objects', 'enumOrString'], $schema['required']);
+    }
+
+    public function testUnionOnViewPropertyIsOneOfAndRequired(): void
+    {
+        $schema = $this->serializer->serializeComponents([$this->describer->describe(UnionView::class)])['schemas']['UnionView'];
+
+        self::assertCount(2, $schema['properties']['id']['oneOf']);
+        self::assertTrue($schema['properties']['maybe']['nullable']);
+        self::assertSame(['id'], $schema['required']);
     }
 
     public function testObjectSchemaPublishesOnlyPublicInstanceProperties(): void

@@ -24,6 +24,10 @@ class Property
     public ?Component $ref = null;
     public ?Property $items = null;
     public array $enum = [];
+    /** @var list<Property> Alternatives of a union type, rendered as oneOf (OpenAPI 3.0.1 has no type arrays). */
+    public array $oneOf = [];
+    /** Set for unions that include null. */
+    public bool $nullable = false;
     public array $attributes = [];
 
     public static function factory(string $name, ?string $type = null, ?string $format = null): self

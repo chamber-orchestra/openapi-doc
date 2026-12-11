@@ -361,8 +361,14 @@ class OpenApiSerializer
 
         if (null !== $ref = $property->ref) {
             $data['$ref'] = '#/components/schemas/'.$ref->id;
+        } elseif ([] !== $property->oneOf) {
+            $data['oneOf'] = array_map($this->propertyToArray(...), $property->oneOf);
         } else {
             $data['type'] = $property->type;
+        }
+
+        if ($property->nullable) {
+            $data['nullable'] = true;
         }
 
         if (null !== $property->format) {
@@ -407,6 +413,8 @@ class OpenApiSerializer
             $schema = [];
             if (null !== $property->ref) {
                 $schema['$ref'] = '#/components/schemas/'.$property->ref->id;
+            } elseif ([] !== $property->oneOf) {
+                $schema = $this->propertyToArray($property);
             } else {
                 $schema['type'] = $property->type;
                 if (!empty($property->enum)) {

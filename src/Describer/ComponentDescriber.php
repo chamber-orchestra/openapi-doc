@@ -23,6 +23,11 @@ class ComponentDescriber extends AbstractDescriber
 
     public function describe(string $class): Model
     {
+        // Canonical spelling first: "\Foo", "foo" and class_alias names all resolve to one class,
+        // so the cycle guard, memoization and name owners must key on getName(), not the input.
+        $reflection = new ReflectionClass($class);
+        $class = $reflection->getName();
+
         if (isset($this->inProgress[$class])) {
             return $this->inProgress[$class];
         }
@@ -30,8 +35,6 @@ class ComponentDescriber extends AbstractDescriber
         if (isset($this->described[$class])) {
             return $this->described[$class];
         }
-
-        $reflection = new ReflectionClass($class);
 
         $stub = new Component();
         $stub->id = $reflection->getShortName();

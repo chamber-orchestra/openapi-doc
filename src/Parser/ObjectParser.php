@@ -8,7 +8,6 @@ use ChamberOrchestra\OpenApiDocBundle\Model\Component;
 use ChamberOrchestra\OpenApiDocBundle\Model\Model;
 use ChamberOrchestra\ViewBundle\View\ViewInterface;
 use ReflectionClass;
-use ReflectionNamedType;
 use Symfony\Component\Form\FormTypeInterface;
 use function in_array;
 
@@ -44,13 +43,12 @@ class ObjectParser implements ComponentParserInterface
             }
 
             $reflectionType = $property->getType();
-            $typeName       = $reflectionType instanceof ReflectionNamedType ? $reflectionType->getName() : null;
 
-            $parameter  = $this->publicPropertyParser->build($property->getName(), $typeName, $model);
+            $parameter  = $this->publicPropertyParser->buildFromType($property->getName(), $reflectionType, $model);
             $parameter  = $this->parser->parse($parameter, $property);
             $parameters[] = $parameter;
 
-            $isRequired = ($reflectionType instanceof ReflectionNamedType && !$reflectionType->allowsNull())
+            $isRequired = (null !== $reflectionType && !$reflectionType->allowsNull())
                 || $parameter->required === true;
             if ($isRequired) {
                 $required[] = $property->getName();

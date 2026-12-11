@@ -97,7 +97,7 @@ class ViewParser implements ComponentParserInterface
             $parameters[] = $parameter;
 
             $type = $property->getType();
-            $isRequired = ($type instanceof ReflectionNamedType && !$type->allowsNull())
+            $isRequired = (null !== $type && !$type->allowsNull())
                 || $parameter->required === true;
             if ($isRequired) {
                 $required[] = $property->getName();
@@ -124,7 +124,7 @@ class ViewParser implements ComponentParserInterface
             return $parameter;
         }
 
-        $parameter = $this->publicPropertyParser->build($propertyName, $phpTypeName, $model);
+        $parameter = $this->publicPropertyParser->buildFromType($propertyName, $reflectionType, $model);
 
         if ('array' === $parameter->type && null === $parameter->items) {
             $this->resolveArrayItems($parameter, $property);
