@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "fdd826fdce39e0b9905fe8c9b0f06011",
+    "content-hash": "50279744ae85f32e2c1f1bee3fb41d6d",
     "packages": [
         {
             "name": "chamber-orchestra/view-bundle",
@@ -5832,7 +5832,7 @@
         }
     ],
     "aliases": [],
-    "minimum-stability": "beta",
+    "minimum-stability": "stable",
     "stability-flags": {},
     "prefer-stable": true,
     "prefer-lowest": false,

@@ -145,8 +145,12 @@ class DescriberAuditTest extends AbstractIntegrationTestCase
 
         self::assertEqualsCanonicalizing([['type' => 'integer'], ['type' => 'string']], $props['scalar']['oneOf']);
         self::assertArrayNotHasKey('type', $props['scalar']);
-        self::assertEqualsCanonicalizing([['type' => 'integer'], ['type' => 'string']], $props['nullableScalar']['oneOf']);
-        self::assertTrue($props['nullableScalar']['nullable']);
+        // OpenAPI 3.0.x: `nullable` only works next to an explicit `type`, so null is its own alternative
+        self::assertEqualsCanonicalizing(
+            [['type' => 'integer'], ['type' => 'string'], ['type' => 'string', 'nullable' => true, 'enum' => [null]]],
+            $props['nullableScalar']['oneOf'],
+        );
+        self::assertArrayNotHasKey('nullable', $props['nullableScalar']);
         self::assertSame(['type' => 'number'], $props['number']);
         self::assertEqualsCanonicalizing(
             [['$ref' => '#/components/schemas/SimpleDto'], ['$ref' => '#/components/schemas/NestedDto']],
@@ -162,7 +166,8 @@ class DescriberAuditTest extends AbstractIntegrationTestCase
         $schema = $this->serializer->serializeComponents([$this->describer->describe(UnionView::class)])['schemas']['UnionView'];
 
         self::assertCount(2, $schema['properties']['id']['oneOf']);
-        self::assertTrue($schema['properties']['maybe']['nullable']);
+        self::assertContains(['type' => 'string', 'nullable' => true, 'enum' => [null]], $schema['properties']['maybe']['oneOf']);
+        self::assertArrayNotHasKey('nullable', $schema['properties']['maybe']);
         self::assertSame(['id'], $schema['required']);
     }
 

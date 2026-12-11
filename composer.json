@@ -78,6 +78,5 @@
       "require": "8.2.*"
     }
   },
-  "minimum-stability": "beta",
   "prefer-stable": true
 }
