@@ -86,7 +86,6 @@ abstract class AbstractFormTypeHandler implements FormTypeHandlerInterface
         if (!$builtinFormType = self::getBuiltinFormType($type)) {
             $child = $describer->describe(get_class($type->getInnerType()));
             $property->ref = $child;
-            $child->parent = $property;
 
             return;
         }

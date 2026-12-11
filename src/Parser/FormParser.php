@@ -85,7 +85,6 @@ class FormParser implements ComponentParserInterface
         if (!$builtinFormType = AbstractFormTypeHandler::getBuiltinFormType($type)) {
             $childComponent = $this->describer->describe(get_class($type->getInnerType()));
             $property->ref = $childComponent;
-            $childComponent->parent = $property;
 
             return;
         }

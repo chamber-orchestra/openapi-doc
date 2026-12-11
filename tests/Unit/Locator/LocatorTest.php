@@ -93,4 +93,26 @@ class LocatorTest extends TestCase
 
         self::assertSame([], $classes);
     }
+
+    public function testSourceIsPassedToClassParserInsteadOfRereadingFile(): void
+    {
+        $sources = [];
+        $parser = new class($sources) extends ClassParser {
+            public function __construct(private array &$sources)
+            {
+            }
+
+            public function extractClass(string $file, ?string $source = null): ?string
+            {
+                $this->sources[] = $source;
+
+                return parent::extractClass($file, $source);
+            }
+        };
+
+        $found = (new Locator($parser))->locate(__DIR__.'/../../Fixtures/Action');
+
+        self::assertNotEmpty($found);
+        self::assertNotContains(null, $sources);
+    }
 }

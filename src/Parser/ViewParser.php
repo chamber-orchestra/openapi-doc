@@ -9,6 +9,7 @@ use ChamberOrchestra\ViewBundle\View\IterableView;
 use ChamberOrchestra\ViewBundle\View\ResponseViewInterface;
 use ChamberOrchestra\ViewBundle\View\ViewInterface;
 use ChamberOrchestra\OpenApiDocBundle\Describer\DescriberInterface;
+use ChamberOrchestra\OpenApiDocBundle\Exception\ShortNameCollisionException;
 use ChamberOrchestra\OpenApiDocBundle\Model\Component;
 use ChamberOrchestra\OpenApiDocBundle\Model\Model;
 use ChamberOrchestra\OpenApiDocBundle\Model\Property;
@@ -59,10 +60,8 @@ class ViewParser implements ComponentParserInterface
 
         $model->id = $item->getShortName();
 
-        if (null === $model->parent) {
-            $model->status = $status;
-            $model->headers = $headers;
-        }
+        $model->status = $status;
+        $model->headers = $headers;
 
         // IterableView itself or subclasses serialize as a plain JSON array
         if ($item->getName() === IterableView::class || $item->isSubclassOf(IterableView::class)) {
@@ -71,10 +70,11 @@ class ViewParser implements ComponentParserInterface
             if (null !== $itemClass) {
                 try {
                     $child = $this->describer->describe($itemClass);
-                    $child->parent = $model;
                     $itemsProperty = Property::factory('items');
                     $itemsProperty->ref = $child;
                     $model->items = $itemsProperty;
+                } catch (ShortNameCollisionException $e) {
+                    throw $e;
                 } catch (\Exception $e) {
                     // item schema unresolvable — leave as plain type: array
                 }
@@ -89,6 +89,9 @@ class ViewParser implements ComponentParserInterface
         // fields belong to the view's internals (status, headers on ResponseView etc.) and
         // must not leak into the OpenAPI schema.
         foreach ($item->getProperties(\ReflectionProperty::IS_PUBLIC) as $property) {
+            if ($property->isStatic()) {
+                continue;
+            }
             $parameter = $this->buildProperty($property, $model);
             $parameter = $this->parser->parse($parameter, $property);
             $parameters[] = $parameter;
@@ -178,6 +181,8 @@ class ViewParser implements ComponentParserInterface
                     $itemsProperty = Property::factory('items');
                     $itemsProperty->ref = $itemChild;
                     $parameter->items = $itemsProperty;
+                } catch (ShortNameCollisionException $e) {
+                    throw $e;
                 } catch (\Exception $e) {
                     // item schema unresolvable
                 }

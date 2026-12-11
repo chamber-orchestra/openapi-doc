@@ -11,13 +11,14 @@ class ClassParser
     /**
      * Returns namespaced class in file and null if there is no class
      *
-     * @param string $file
+     * @param string      $file
+     * @param string|null $source Already-read contents of $file; avoids reading it twice.
      * @return string|null
      */
-    public function extractClass(string $file): ?string
+    public function extractClass(string $file, ?string $source = null): ?string
     {
         $namespace = '';
-        $tokens = PhpToken::tokenize(file_get_contents($file));
+        $tokens = PhpToken::tokenize($source ?? file_get_contents($file));
         $tokenCount = count($tokens);
 
         for ($i = 0; $i < $tokenCount; $i++) {

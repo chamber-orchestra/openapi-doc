@@ -36,7 +36,13 @@ class ObjectParser implements ComponentParserInterface
         $parameters = [];
         $required   = [];
 
-        foreach ($reflection->getProperties() as $property) {
+        // Only public instance properties are the serialized contract (same rule as ViewParser);
+        // private/protected/static fields are implementation details and must not be published.
+        foreach ($reflection->getProperties(\ReflectionProperty::IS_PUBLIC) as $property) {
+            if ($property->isStatic()) {
+                continue;
+            }
+
             $reflectionType = $property->getType();
             $typeName       = $reflectionType instanceof ReflectionNamedType ? $reflectionType->getName() : null;
 

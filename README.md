@@ -70,7 +70,16 @@ components:
                     type: string
 ```
 
-> **Note:** Without `securitySchemes` in proto.yaml, `#[IsGranted]` annotations are silently ignored and operations appear as public in the generated documentation.
+> **Note:** `#[IsGranted]` (on the class or on `__invoke()`) requires at least one `securitySchemes` entry in proto.yaml. Without it generation fails with a `LogicException` instead of publishing a protected operation as public.
+
+### Upgrade notes (audit fixes)
+
+- **Breaking:** a protected operation with no `components.securitySchemes` in proto.yaml now fails (was: silently `security: []`). Add a scheme to proto.yaml.
+- **Breaking:** two different classes with the same short name now throw `ShortNameCollisionException` (was: the first schema silently won). Rename one class.
+- `ObjectParser` (request/plain DTO schemas) now publishes only public, non-static properties; private/protected/static fields are no longer emitted.
+- An explicit status key, e.g. `#[Operation(responses: [201 => View::class])]`, is now emitted as `201` instead of the view's own status.
+- `Component::$parent` is no longer written (components are shared per class); nothing in the bundle read it.
+- `ClassParser::extractClass()` has an optional `$source` argument. No cache or DB migration is needed.
 
 ## Usage
 

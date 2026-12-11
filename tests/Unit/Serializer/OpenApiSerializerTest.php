@@ -512,13 +512,9 @@ class OpenApiSerializerTest extends TestCase
         $op->method   = 'GET';
         $op->security = [SecurityParser::SECURITY_PLACEHOLDER => []];
 
-        [$paths] = $this->serializer->serializePaths([$op], null);
-
-        // The 'default' placeholder cannot be resolved without a scheme. Falling back to an
-        // explicit empty security requirement means the operation is treated as public, which
-        // matches OpenAPI semantics and satisfies tooling that requires `security` to be set
-        // on every operation (e.g. redocly's `security-defined` rule).
-        self::assertSame([], $paths['/secured']['get']['security']);
+        // A protected operation must never be silently published as public (security: []).
+        $this->expectException(\LogicException::class);
+        $this->serializer->serializePaths([$op], null);
     }
 
     public function testAutoResponses4xxInjectedWhenProtoDefinesThem(): void

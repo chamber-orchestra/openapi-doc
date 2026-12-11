@@ -46,7 +46,7 @@ class Locator
                 continue;
             }
 
-            if ($class = $this->classParser->extractClass($file->getPathname())) {
+            if ($class = $this->classParser->extractClass($file->getPathname(), $content)) {
                 try {
                     $reflectionClass = new ReflectionClass($class);
                 } catch (\Throwable $e) {

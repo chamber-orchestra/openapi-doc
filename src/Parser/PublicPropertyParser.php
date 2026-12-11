@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ChamberOrchestra\OpenApiDocBundle\Parser;
 
 use ChamberOrchestra\OpenApiDocBundle\Describer\DescriberInterface;
+use ChamberOrchestra\OpenApiDocBundle\Exception\ShortNameCollisionException;
 use ChamberOrchestra\OpenApiDocBundle\Model\Component;
 use ChamberOrchestra\OpenApiDocBundle\Model\Property;
 use ChamberOrchestra\OpenApiDocBundle\Utils\TypeConverter;
@@ -51,11 +52,12 @@ class PublicPropertyParser
 
         try {
             $child         = $this->describer->describe($typeName);
-            $child->parent = $parent;
             $property      = Property::factory($name, 'object');
             $property->ref = $child;
 
             return $property;
+        } catch (ShortNameCollisionException $e) {
+            throw $e;
         } catch (\Throwable) {
             return Property::factory($name, 'string');
         }

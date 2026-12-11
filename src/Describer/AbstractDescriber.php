@@ -39,6 +39,12 @@ abstract class AbstractDescriber implements DescriberInterface
             throw new DescriberException('No parsers was found for $class '.$class);
         }
 
+        $this->beforeRegister($model, $class);
+
         return $this->registry->register($model);
+    }
+
+    protected function beforeRegister(Model $model, string $class): void
+    {
     }
 }

@@ -8,6 +8,7 @@ use ChamberOrchestra\OpenApiDocBundle\Model\Operation;
 use ReflectionClass;
 use ReflectionNamedType;
 use ReflectionUnionType;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use function array_merge;
 
 class OperationDescriber extends AbstractDescriber
@@ -36,7 +37,8 @@ class OperationDescriber extends AbstractDescriber
             }
         }
 
-        return array_merge($reflection->getAttributes(), $types);
+        // #[IsGranted] may sit on __invoke() instead of the class.
+        return array_merge($reflection->getAttributes(), $invoke->getAttributes(IsGranted::class), $types);
     }
 
     protected function getModel(): string

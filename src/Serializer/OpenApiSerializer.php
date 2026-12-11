@@ -74,7 +74,11 @@ class OpenApiSerializer
             $defaultResponseContent = $operation->responseContentType ?? 'application/json';
             foreach ($operation->responses as $status => $response) {
                 if ($response instanceof Component) {
-                    $httpStatus = (string) ($response->status ?? 200);
+                    // An explicit status key (#[Operation(responses: [201 => View::class])]) wins over
+                    // the view's own status; only list-style keys fall back to the component's.
+                    $httpStatus = 1 === preg_match('/^[1-5]\d\d$/', (string) $status)
+                        ? (string) $status
+                        : (string) ($response->status ?? 200);
                     $content    = $response->headers['Content-Type'] ?? $defaultResponseContent;
                     $responses[$httpStatus]['description']                = $response->id ?? 'Successful response';
                     $responses[$httpStatus]['content'][$content]['schema'] = $this->buildResponseSchema(
@@ -151,9 +155,13 @@ class OpenApiSerializer
             if (!empty($security = $operation->security)) {
                 $resolved = $security;
                 if (isset($resolved[SecurityParser::SECURITY_PLACEHOLDER])) {
-                    if (null !== $firstSecurityScheme) {
-                        $resolved[$firstSecurityScheme] = $resolved[SecurityParser::SECURITY_PLACEHOLDER];
+                    if (null === $firstSecurityScheme) {
+                        throw new \LogicException(sprintf(
+                            'Operation "%s" is protected (#[IsGranted]) but proto.yaml declares no components.securitySchemes; refusing to publish it as public.',
+                            $operation->id ?? '(unknown)',
+                        ));
                     }
+                    $resolved[$firstSecurityScheme] = $resolved[SecurityParser::SECURITY_PLACEHOLDER];
                     unset($resolved[SecurityParser::SECURITY_PLACEHOLDER]);
                 }
                 if (!empty($resolved)) {

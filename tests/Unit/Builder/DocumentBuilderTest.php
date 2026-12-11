@@ -139,7 +139,7 @@ class DocumentBuilderTest extends TestCase
         self::assertArrayNotHasKey('default', $security[0]);
     }
 
-    public function testBuildStripsDefaultSecurityWhenNoProtoSchemes(): void
+    public function testBuildFailsForProtectedOperationWhenNoProtoSchemes(): void
     {
         $operation = new Operation();
         $operation->id = 'securedOp';
@@ -148,13 +148,8 @@ class DocumentBuilderTest extends TestCase
         $operation->security = [\ChamberOrchestra\OpenApiDocBundle\Parser\SecurityParser::SECURITY_PLACEHOLDER => []];
         $this->operationRegistry->register($operation);
 
-        $result = $this->builder->build();
-        $op = $result['paths']['/secured']['get'];
-
-        // The 'default' placeholder is stripped when proto.yaml defines no securitySchemes;
-        // the operation falls back to public (`security: []`) so tooling and clients see an
-        // explicit auth declaration rather than inheriting a global default.
-        self::assertSame([], $op['security']);
+        $this->expectException(\LogicException::class);
+        $this->builder->build();
     }
 
     public function testProtoSchemasAreMergedWithGeneratedOnes(): void
