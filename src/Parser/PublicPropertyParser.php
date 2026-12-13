@@ -9,6 +9,7 @@ use ChamberOrchestra\OpenApiDocBundle\Exception\ShortNameCollisionException;
 use ChamberOrchestra\OpenApiDocBundle\Model\Component;
 use ChamberOrchestra\OpenApiDocBundle\Model\Property;
 use ChamberOrchestra\OpenApiDocBundle\Utils\TypeConverter;
+use function in_array;
 
 /**
  * Shared logic for building a Property from a PHP type name.
@@ -23,10 +24,12 @@ class PublicPropertyParser
     }
 
     /**
-     * Build a Property from a reflected type. Unions become oneOf (3.0.1-valid) with
-     * nullable set when null is a member; non-union types delegate to {@see build()}.
+     * Build a Property from a reflected type. Unions become oneOf when the members are provably
+     * mutually exclusive (distinct primitive types), anyOf otherwise (enum|string, objects).
+     * Both are 3.0.1-valid. null in the type sets nullable unless $nullsOmitted: a normalizer that
+     * drops null fields (ViewNormalizer) never emits null, so the value is optional, not nullable.
      */
-    public function buildFromType(string $name, ?\ReflectionType $type, Component $parent): Property
+    public function buildFromType(string $name, ?\ReflectionType $type, Component $parent, bool $nullsOmitted = false): Property
     {
         if ($type instanceof \ReflectionUnionType) {
             $members = [];
@@ -41,11 +44,12 @@ class PublicPropertyParser
                 }
                 $members[$member->getName()] = $this->build($name, $member->getName(), $parent);
             }
-            // integer is a subset of number: keep oneOf alternatives mutually exclusive
+            // integer is a subset of number: keep alternatives mutually exclusive
             if (isset($members['float'])) {
                 unset($members['int']);
             }
             $members = array_values($members);
+            $nullable = $nullable && !$nullsOmitted;
 
             if (1 === count($members)) {
                 $members[0]->nullable = $nullable;
@@ -54,13 +58,37 @@ class PublicPropertyParser
             }
 
             $property = Property::factory($name);
-            $property->oneOf = $members;
+            if ($this->mutuallyExclusive($members)) {
+                $property->oneOf = $members;
+            } else {
+                $property->anyOf = $members;
+            }
             $property->nullable = $nullable;
 
             return $property;
         }
 
-        return $this->build($name, $type instanceof \ReflectionNamedType ? $type->getName() : null, $parent);
+        $property = $this->build($name, $type instanceof \ReflectionNamedType ? $type->getName() : null, $parent);
+        if ($type instanceof \ReflectionNamedType && $type->allowsNull() && !$nullsOmitted
+            && !in_array($type->getName(), ['mixed', 'null'], true)) {
+            $property->nullable = true;
+        }
+
+        return $property;
+    }
+
+    /** @param list<Property> $members */
+    private function mutuallyExclusive(array $members): bool
+    {
+        $types = [];
+        foreach ($members as $member) {
+            if (null !== $member->ref || null === $member->type) {
+                return false;
+            }
+            $types[$member->type] = true;
+        }
+
+        return count($types) === count($members);
     }
 
     /**
@@ -80,7 +108,10 @@ class PublicPropertyParser
         }
 
         if ($openApiType = $this->typeConverter->toOpenApiType($typeName)) {
-            return Property::factory($name, $openApiType);
+            $property = Property::factory($name, $openApiType);
+            $property->enum = $this->typeConverter->toLiteralEnum($typeName) ?? [];
+
+            return $property;
         }
 
         if ($openApiProperty = $this->typeConverter->toOpenApiProperty($typeName)) {

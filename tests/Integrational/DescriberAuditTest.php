@@ -19,6 +19,15 @@ use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Collision\A;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Collision\B;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Collision\HoldsDups;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Dto\InternalFieldsDto;
+use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Dto\SchemaValueDto;
+use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Enum\Priority;
+use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\View\NullableView;
+use ChamberOrchestra\OpenApiDocBundle\Tests\Support\SchemaValidator;
+use ChamberOrchestra\ViewBundle\Serializer\Metadata\ViewMetadataFactory;
+use ChamberOrchestra\ViewBundle\Serializer\Normalizer\ViewNormalizer;
+use Symfony\Component\Serializer\Normalizer\BackedEnumNormalizer;
+use Symfony\Component\Serializer\Normalizer\ObjectNormalizer;
+use Symfony\Component\Serializer\Serializer;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Dto\SimpleDto;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Dto\UnionDto;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\View\CreatedView;
@@ -154,11 +163,106 @@ class DescriberAuditTest extends AbstractIntegrationTestCase
         self::assertSame(['type' => 'number'], $props['number']);
         self::assertEqualsCanonicalizing(
             [['$ref' => '#/components/schemas/SimpleDto'], ['$ref' => '#/components/schemas/NestedDto']],
-            $props['objects']['oneOf'],
+            $props['objects']['anyOf'],
         );
-        self::assertCount(2, $props['enumOrString']['oneOf']);
-        self::assertArrayNotHasKey('nullable', $props['plainNullable']);
+        // overlapping alternatives (enum value is also a string, objects can satisfy both) must be anyOf
+        self::assertArrayNotHasKey('oneOf', $props['enumOrString']);
+        self::assertCount(2, $props['enumOrString']['anyOf']);
+        self::assertArrayNotHasKey('oneOf', $props['objects']);
+        self::assertSame(['type' => 'integer', 'nullable' => true], $props['plainNullable']);
         self::assertSame(['scalar', 'number', 'objects', 'enumOrString'], $schema['required']);
+    }
+
+    /** @return array{array<string, mixed>, SchemaValidator} */
+    private function schemaOf(string $class): array
+    {
+        $this->describer->describe($class);
+        $schemas = $this->schemas();
+
+        return [$schemas[(new \ReflectionClass($class))->getShortName()], new SchemaValidator($schemas)];
+    }
+
+    private function normalize(object $data): array
+    {
+        $view = new ViewNormalizer(new ViewMetadataFactory());
+        $serializer = new Serializer([$view, new BackedEnumNormalizer(), new ObjectNormalizer()]);
+
+        return $serializer->normalize($data);
+    }
+
+    public function testObjectSchemaMatchesRealObjectNormalizerOutput(): void
+    {
+        [$schema, $validator] = $this->schemaOf(SchemaValueDto::class);
+        $root = ['$ref' => '#/components/schemas/SchemaValueDto'];
+
+        $dto = new SchemaValueDto();
+        $dto->objects = new SimpleDto();
+        // null values are emitted by ObjectNormalizer, so ?T must accept them
+        self::assertNull($this->normalize($dto)['count']);
+        self::assertTrue($validator->isValid($this->normalize($dto), $root));
+
+        $dto->count = 3;
+        $dto->child = new SimpleDto();
+        $dto->priority = Priority::High;
+        $dto->enumOrString = Priority::Medium;   // enum value: also a string, oneOf would reject it
+        $dto->literal = 'free text';
+        $dto->trueOrInt = 7;
+        $dto->number = 2.5;
+        $dto->next = new SchemaValueDto();
+        $dto->next->objects = new SimpleDto();
+        self::assertTrue($validator->isValid($this->normalize($dto), $root));
+
+        // arbitrary strings, integers and floats
+        $dto->enumOrString = 'anything';
+        $dto->number = 4;
+        self::assertTrue($validator->isValid($this->normalize($dto), $root));
+    }
+
+    public function testSchemaRejectsValuesTheTypeCannotProduce(): void
+    {
+        [$schema, $validator] = $this->schemaOf(SchemaValueDto::class);
+        $props = $schema['properties'];
+
+        $falseBranch = ['type' => 'boolean', 'enum' => [false]];
+        self::assertContains($falseBranch, $props['literal']['oneOf']);
+        self::assertContains(['type' => 'boolean', 'enum' => [true]], $props['trueOrInt']['oneOf']);
+        self::assertTrue($validator->isValid(false, $props['literal']));
+        self::assertTrue($validator->isValid('x', $props['literal']));
+        self::assertFalse($validator->isValid(true, $props['literal']));
+        self::assertTrue($validator->isValid(true, $props['trueOrInt']));
+        self::assertFalse($validator->isValid(false, $props['trueOrInt']));
+        self::assertFalse($validator->isValid('x', $props['count']));
+        self::assertFalse($validator->isValid(null, $props['optional']));
+        self::assertTrue($validator->isValid(1.5, $props['number']));
+        // ?Foo and ?Enum keep the $ref and add null as its own alternative (no nullable sibling beside $ref)
+        self::assertArrayNotHasKey('nullable', $props['child']);
+        self::assertArrayNotHasKey('$ref', $props['child']);
+        self::assertTrue($validator->isValid(null, $props['child']));
+        self::assertTrue($validator->isValid(null, $props['priority']));
+        self::assertSame(['type' => 'string', 'nullable' => true, 'enum' => ['low', 'medium', 'high', null]], $props['priority']);
+        self::assertFalse($validator->isValid('urgent', $props['priority']));
+        self::assertSame(['$ref' => '#/components/schemas/SchemaValueDto'], $props['next']['anyOf'][0]);
+    }
+
+    public function testViewSchemaMatchesRealViewNormalizerOutput(): void
+    {
+        [$schema, $validator] = $this->schemaOf(NullableView::class);
+        $root = ['$ref' => '#/components/schemas/NullableView'];
+
+        // the normalizer drops null fields: optional, but never a nullable value
+        $view = new NullableView();
+        self::assertSame(['name' => ''], $this->normalize($view));
+        self::assertTrue($validator->isValid($this->normalize($view), $root));
+        self::assertSame(['name'], $schema['required']);
+        foreach (['count', 'child', 'id'] as $name) {
+            self::assertStringNotContainsString('nullable', json_encode($schema['properties'][$name]));
+        }
+        self::assertFalse($validator->isValid(null, $schema['properties']['count']));
+
+        $view->count = 2;
+        $view->child = new SimpleDto();
+        $view->id = 'abc';
+        self::assertTrue($validator->isValid($this->normalize($view), $root));
     }
 
     public function testUnionOnViewPropertyIsOneOfAndRequired(): void
@@ -166,8 +270,9 @@ class DescriberAuditTest extends AbstractIntegrationTestCase
         $schema = $this->serializer->serializeComponents([$this->describer->describe(UnionView::class)])['schemas']['UnionView'];
 
         self::assertCount(2, $schema['properties']['id']['oneOf']);
-        self::assertContains(['type' => 'string', 'nullable' => true, 'enum' => [null]], $schema['properties']['maybe']['oneOf']);
-        self::assertArrayNotHasKey('nullable', $schema['properties']['maybe']);
+        // ViewNormalizer omits null fields: optional, not a nullable value
+        self::assertCount(2, $schema['properties']['maybe']['oneOf']);
+        self::assertStringNotContainsString('nullable', json_encode($schema['properties']['maybe']));
         self::assertSame(['id'], $schema['required']);
     }
 

@@ -20,6 +20,57 @@ class OpenApiSerializerTest extends TestCase
         $this->serializer = new OpenApiSerializer();
     }
 
+    public function testNullableScalarUsesNullableSibling(): void
+    {
+        $p = Property::factory('n', 'integer');
+        $p->nullable = true;
+
+        self::assertSame(['type' => 'integer', 'nullable' => true], $this->serializer->propertyToArray($p));
+    }
+
+    public function testNullableEnumListsNull(): void
+    {
+        $p = Property::factory('n', 'string');
+        $p->enum = ['a'];
+        $p->nullable = true;
+
+        self::assertSame(['type' => 'string', 'nullable' => true, 'enum' => ['a', null]], $this->serializer->propertyToArray($p));
+    }
+
+    public function testLiteralBooleanEnumIsEmitted(): void
+    {
+        $p = Property::factory('b', 'boolean');
+        $p->enum = [false];
+
+        self::assertSame(['type' => 'boolean', 'enum' => [false]], $this->serializer->propertyToArray($p));
+    }
+
+    public function testNullableRefHasNoNullableSiblingNextToRef(): void
+    {
+        $target = new Component();
+        $target->id = 'Foo';
+        $p = Property::factory('f', 'object');
+        $p->ref = $target;
+        $p->nullable = true;
+
+        self::assertSame(
+            ['anyOf' => [['$ref' => '#/components/schemas/Foo'], ['type' => 'string', 'nullable' => true, 'enum' => [null]]]],
+            $this->serializer->propertyToArray($p),
+        );
+    }
+
+    public function testAnyOfAndOneOfAreRenderedAsDeclared(): void
+    {
+        $p = Property::factory('u');
+        $p->anyOf = [Property::factory('a', 'string'), Property::factory('b', 'string')];
+        $p->nullable = true;
+        $data = $this->serializer->propertyToArray($p);
+
+        self::assertArrayNotHasKey('oneOf', $data);
+        self::assertArrayNotHasKey('nullable', $data);
+        self::assertCount(3, $data['anyOf']);
+    }
+
     // -------------------------------------------------------------------------
     // serializeComponents
     // -------------------------------------------------------------------------

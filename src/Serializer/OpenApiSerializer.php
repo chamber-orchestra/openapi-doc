@@ -359,20 +359,26 @@ class OpenApiSerializer
     {
         $data = [];
 
+        // OpenAPI 3.0.x: `nullable` only has an effect next to an explicit `type` and is ignored beside
+        // $ref, so null is its own alternative wherever the value has no plain `type`.
+        $nullAlternative = ['type' => 'string', 'nullable' => true, 'enum' => [null]];
+
         if (null !== $ref = $property->ref) {
             $data['$ref'] = '#/components/schemas/'.$ref->id;
-        } elseif ([] !== $property->oneOf) {
-            $data['oneOf'] = array_map($this->propertyToArray(...), $property->oneOf);
             if ($property->nullable) {
-                // OpenAPI 3.0.x: `nullable` only has an effect next to an explicit `type`, and no alternative above accepts null
-                $data['oneOf'][] = ['type' => 'string', 'nullable' => true, 'enum' => [null]];
+                $data = ['anyOf' => [$data, $nullAlternative]];
+            }
+        } elseif ([] !== $property->oneOf || [] !== $property->anyOf) {
+            $key = [] !== $property->oneOf ? 'oneOf' : 'anyOf';
+            $data[$key] = array_map($this->propertyToArray(...), $property->{$key});
+            if ($property->nullable) {
+                $data[$key][] = $nullAlternative;
             }
         } else {
             $data['type'] = $property->type;
-        }
-
-        if ($property->nullable && [] === $property->oneOf) {
-            $data['nullable'] = true;
+            if ($property->nullable) {
+                $data['nullable'] = true;
+            }
         }
 
         if (null !== $property->format) {
@@ -386,7 +392,8 @@ class OpenApiSerializer
         }
 
         if (!empty($property->enum)) {
-            $data['enum'] = $property->enum;
+            // a nullable enum must list null, otherwise `nullable` alone still rejects it
+            $data['enum'] = $property->nullable && isset($data['type']) ? [...$property->enum, null] : $property->enum;
         }
 
         if (!empty($property->properties)) {
@@ -417,7 +424,7 @@ class OpenApiSerializer
             $schema = [];
             if (null !== $property->ref) {
                 $schema['$ref'] = '#/components/schemas/'.$property->ref->id;
-            } elseif ([] !== $property->oneOf) {
+            } elseif ([] !== $property->oneOf || [] !== $property->anyOf) {
                 $schema = $this->propertyToArray($property);
             } else {
                 $schema['type'] = $property->type;

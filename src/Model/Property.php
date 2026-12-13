@@ -26,7 +26,9 @@ class Property
     public array $enum = [];
     /** @var list<Property> Alternatives of a union type, rendered as oneOf (OpenAPI 3.0.1 has no type arrays). */
     public array $oneOf = [];
-    /** Set for unions that include null. */
+    /** @var list<Property> Alternatives that may overlap (enum|string, objects): anyOf, never oneOf. */
+    public array $anyOf = [];
+    /** True when the serialized value can be null (null member of a union, ?T, nullable named type). */
     public bool $nullable = false;
     public array $attributes = [];
 

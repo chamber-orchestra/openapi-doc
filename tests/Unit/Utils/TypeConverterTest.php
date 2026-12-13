@@ -40,6 +40,15 @@ class TypeConverterTest extends TestCase
         ];
     }
 
+    public function testLiteralBooleansKeepTheirRestriction(): void
+    {
+        self::assertSame('boolean', $this->converter->toOpenApiType('false'));
+        self::assertSame([false], $this->converter->toLiteralEnum('false'));
+        self::assertSame([true], $this->converter->toLiteralEnum('true'));
+        self::assertNull($this->converter->toLiteralEnum('bool'));
+        self::assertNull($this->converter->toLiteralEnum('string'));
+    }
+
     public function testClassNameReturnsNull(): void
     {
         self::assertNull($this->converter->toOpenApiType('App\Dto\UserDto'));

@@ -28,6 +28,20 @@ class TypeConverter
     }
 
     /**
+     * Literal PHP types `false` / `true` keep their restriction as a one-value enum.
+     *
+     * @return list<bool>|null
+     */
+    public function toLiteralEnum(string $phpType): ?array
+    {
+        return match (ltrim($phpType, '?')) {
+            'false' => [false],
+            'true'  => [true],
+            default => null,
+        };
+    }
+
+    /**
      * Maps a class name to an OpenAPI property definition array for types
      * that the Symfony serializer handles as primitives (backed enums, UUIDs,
      * date-times). Returns null if the class should be described as a $ref component.

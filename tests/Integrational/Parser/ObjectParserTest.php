@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ChamberOrchestra\OpenApiDocBundle\Tests\Integrational\Parser;
 
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Dto\NestedDto;
+use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Dto\SchemaValueDto;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Dto\SimpleDto;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Integrational\AbstractIntegrationTestCase;
 
@@ -29,6 +30,16 @@ class ObjectParserTest extends AbstractIntegrationTestCase
 
         self::assertArrayHasKey('ratio', $properties);
         self::assertSame('number', $properties['ratio']->type);
+    }
+
+    public function testNamedNullableTypesAreNullableAndOptionalIsNot(): void
+    {
+        $this->describer->describe(SchemaValueDto::class);
+        $props = $this->schemas()['SchemaValueDto']['properties'];
+
+        self::assertSame(['type' => 'integer', 'nullable' => true], $props['count']);
+        // a property with a default is not nullable just because it is optional
+        self::assertSame(['type' => 'string'], $props['optional']);
     }
 
     public function testSimpleDtoIsRegisteredInRegistry(): void

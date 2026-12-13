@@ -8,6 +8,7 @@ use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\View\IterableContainerView;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\View\NestedView;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\View\RecursiveView;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\View\SimpleView;
+use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\View\NullableView;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Integrational\AbstractIntegrationTestCase;
 
 class ViewParserTest extends AbstractIntegrationTestCase
@@ -164,5 +165,16 @@ class ViewParserTest extends AbstractIntegrationTestCase
         }
 
         return $indexed;
+    }
+
+    public function testViewNullableTypesAreOptionalNotNullable(): void
+    {
+        $this->describer->describe(NullableView::class);
+        $schema = $this->schemas()['NullableView'];
+
+        // ViewNormalizer omits null fields, so ?T is optional and its value is never null
+        self::assertSame(['type' => 'integer'], $schema['properties']['count']);
+        self::assertSame(['$ref' => '#/components/schemas/SimpleDto'], $schema['properties']['child']);
+        self::assertSame(['name'], $schema['required']);
     }
 }

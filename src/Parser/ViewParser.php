@@ -124,7 +124,7 @@ class ViewParser implements ComponentParserInterface
             return $parameter;
         }
 
-        $parameter = $this->publicPropertyParser->buildFromType($propertyName, $reflectionType, $model);
+        $parameter = $this->publicPropertyParser->buildFromType($propertyName, $reflectionType, $model, true); // ViewNormalizer omits null fields
 
         if ('array' === $parameter->type && null === $parameter->items) {
             $this->resolveArrayItems($parameter, $property);
