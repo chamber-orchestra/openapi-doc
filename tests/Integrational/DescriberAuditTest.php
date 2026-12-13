@@ -182,6 +182,17 @@ class DescriberAuditTest extends AbstractIntegrationTestCase
         return [$schemas[(new \ReflectionClass($class))->getShortName()], new SchemaValidator($schemas)];
     }
 
+    private function simple(): SimpleDto
+    {
+        $s = new SimpleDto();
+        $s->name = 'n';
+        $s->count = 1;
+        $s->active = true;
+        $s->ratio = 0.5;
+
+        return $s;
+    }
+
     private function normalize(object $data): array
     {
         $view = new ViewNormalizer(new ViewMetadataFactory());
@@ -196,20 +207,20 @@ class DescriberAuditTest extends AbstractIntegrationTestCase
         $root = ['$ref' => '#/components/schemas/SchemaValueDto'];
 
         $dto = new SchemaValueDto();
-        $dto->objects = new SimpleDto();
+        $dto->objects = $this->simple();
         // null values are emitted by ObjectNormalizer, so ?T must accept them
         self::assertNull($this->normalize($dto)['count']);
         self::assertTrue($validator->isValid($this->normalize($dto), $root));
 
         $dto->count = 3;
-        $dto->child = new SimpleDto();
+        $dto->child = $this->simple();
         $dto->priority = Priority::High;
         $dto->enumOrString = Priority::Medium;   // enum value: also a string, oneOf would reject it
         $dto->literal = 'free text';
         $dto->trueOrInt = 7;
         $dto->number = 2.5;
         $dto->next = new SchemaValueDto();
-        $dto->next->objects = new SimpleDto();
+        $dto->next->objects = $this->simple();
         self::assertTrue($validator->isValid($this->normalize($dto), $root));
 
         // arbitrary strings, integers and floats
@@ -244,6 +255,32 @@ class DescriberAuditTest extends AbstractIntegrationTestCase
         self::assertSame(['$ref' => '#/components/schemas/SchemaValueDto'], $props['next']['anyOf'][0]);
     }
 
+    public function testObjectSchemasDeclareTypeObjectAndRejectBadPayloads(): void
+    {
+        [$schema, $validator] = $this->schemaOf(SchemaValueDto::class);
+        $root = ['$ref' => '#/components/schemas/SchemaValueDto'];
+
+        self::assertSame('object', $schema['type']);
+        $dto = new SchemaValueDto();
+        $dto->objects = $this->simple();
+        $good = $this->normalize($dto);
+        self::assertTrue($validator->isValid($good, $root));
+
+        // scalar instead of a DTO, at the root and as a nested property
+        self::assertFalse($validator->isValid('scalar', $root));
+        self::assertFalse($validator->isValid(5, $root));
+        self::assertFalse($validator->isValid(['objects' => 'scalar'] + $good, $root));
+        // wrong field type
+        self::assertFalse($validator->isValid(['count' => 'x'] + $good, $root));
+        // missing required
+        $missing = $good;
+        unset($missing['objects']);
+        self::assertFalse($validator->isValid($missing, $root));
+        // a schema with properties but no `type` is refused, not silently accepted
+        $this->expectException(\LogicException::class);
+        $validator->isValid('scalar', ['properties' => ['a' => ['type' => 'string']]]);
+    }
+
     public function testViewSchemaMatchesRealViewNormalizerOutput(): void
     {
         [$schema, $validator] = $this->schemaOf(NullableView::class);
@@ -260,7 +297,7 @@ class DescriberAuditTest extends AbstractIntegrationTestCase
         self::assertFalse($validator->isValid(null, $schema['properties']['count']));
 
         $view->count = 2;
-        $view->child = new SimpleDto();
+        $view->child = $this->simple();
         $view->id = 'abc';
         self::assertTrue($validator->isValid($this->normalize($view), $root));
     }

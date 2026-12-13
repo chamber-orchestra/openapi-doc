@@ -37,6 +37,10 @@ final class SchemaValidator
         if (isset($schema['enum']) && !in_array($value, $schema['enum'], true)) {
             return false;
         }
+        // properties/required only make sense on an object: a schema carrying them without `type` is not a free pass.
+        if (!isset($schema['type']) && (isset($schema['properties']) || isset($schema['required']))) {
+            throw new \LogicException('Object schema (properties/required) without `type: object`.');
+        }
         if (null === $value) {
             return ($schema['nullable'] ?? false) === true && isset($schema['type'])
                 || (isset($schema['enum']) && in_array(null, $schema['enum'], true))

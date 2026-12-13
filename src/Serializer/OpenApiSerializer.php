@@ -336,7 +336,7 @@ class OpenApiSerializer
                     $componentData['items'] = $this->propertyToArray($component->items);
                 }
             } else {
-                $componentData = ['properties' => []];
+                $componentData = ['type' => 'object', 'properties' => []];
                 foreach ($component->properties as $property) {
                     $componentData['properties'][$property->name] = $this->propertyToArray($property);
                 }
